@@ -43,3 +43,10 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS ix_cases_user ON cases(user_id,created_at);
 CREATE INDEX IF NOT EXISTS ix_tickets_status ON tickets(status,due_at);
 CREATE INDEX IF NOT EXISTS ix_evaluations_created ON evaluations(created_at,rating);
+CREATE INDEX IF NOT EXISTS ix_ticket_events_ticket ON ticket_events(ticket_id,id);
+CREATE TABLE IF NOT EXISTS ticket_reviews (
+ event_id INTEGER PRIMARY KEY REFERENCES ticket_events(id),
+ reviewer_id INTEGER NOT NULL REFERENCES users(id),
+ disposition TEXT NOT NULL CHECK(disposition IN ('valid','invalid')),
+ reason TEXT NOT NULL, reviewed_at TEXT NOT NULL
+);

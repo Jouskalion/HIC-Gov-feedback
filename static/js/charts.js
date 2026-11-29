@@ -44,10 +44,10 @@ export function lineChart(id, trend) {
         data: trend.map((x) => x.count),
         lineStyle: { width: 2.5 },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [
             { offset: 0, color: "#dce8ff" },
             { offset: 1, color: "#fff" },
-          ]),
+          ] },
         },
       },
     ],

@@ -4,7 +4,7 @@ import { api } from './js/api.js';
 import { handleInvite, render } from './js/navigation.js';
 import { rankingsView } from './js/reports.js';
 import { loginDialog } from './js/account.js';
-import { evaluationDialog, evaluationList, evaluationReceipt, surveyDialog, updateEvaluationReasons } from './js/evaluations.js';
+import { evaluationDialog, evaluationList, evaluationReceipt, surveyDialog, surveyPayload, updateEvaluationReasons } from './js/evaluations.js';
 import { ticketDialog, ticketTable } from './js/tickets.js';
 import { caseTable, inviteDialog, newCaseDialog } from './js/cases.js';
 
@@ -77,7 +77,7 @@ document.addEventListener("click", async (ev) => {
           params.set(k, $("#" + k + "-filter").value);
       appState.charts.forEach((c) => c.dispose());
       appState.charts = [];
-      await rankingsView(appState.generation, "?" + params);
+      await rankingsView(++appState.generation, "?" + params);
     }
   } catch (e) {
     toast(e.message);
@@ -114,6 +114,7 @@ document.addEventListener("submit", async (ev) => {
       "evaluation-form",
       "survey-form",
       "ticket-form",
+      "review-form",
     ].includes(f.id)
   )
     return;
@@ -165,19 +166,19 @@ document.addEventListener("submit", async (ev) => {
       );
       evaluationReceipt(r, data);
     } else if (f.id === "survey-form") {
-      const n = data.instrument === "course5" ? 5 : 10;
-      const r = await api("/surveys", "POST", {
-        evaluation_id: Number(f.dataset.id),
-        instrument: data.instrument,
-        answers: Array.from({ length: n }, (_, i) => Number(data["q" + i])),
-        tlx: Array.from({ length: 6 }, (_, i) => Number(data["t" + i])),
-        task_seconds: 0,
-      });
+      const payload = surveyPayload(fd, f.dataset.id, f.dataset.started, performance.now());
+      const r = await api("/surveys", "POST", payload);
       $("#dialog").close();
       await render("evaluations");
       toast(
         `问卷已保存 · 可用性 ${r.usability_score} · Raw TLX ${r.workload_score}`,
       );
+    } else if (f.id === "review-form") {
+      await api("/tickets/" + f.dataset.id + "/review", "POST", {
+        event_id: Number(f.dataset.event), disposition: data.disposition, reason: data.reason,
+      });
+      await ticketDialog(f.dataset.id);
+      toast("独立复核已保存");
     } else if (f.id === "ticket-form") {
       await api("/tickets/" + f.dataset.id + "/actions", "POST", {
         action,
@@ -190,7 +191,7 @@ document.addEventListener("submit", async (ev) => {
       toast("处理记录已保存");
     }
   } catch (e) {
-    errorInDialog(e);
+    errorInDialog(e, f);
   } finally {
     if (button && button.isConnected) button.disabled = false;
   }

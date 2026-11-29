@@ -28,12 +28,36 @@ export async function overview(token) {
   donut("channels", s.channels);
 }
 
+function rankingTable(title, rows, regionOnly = false) {
+  const header = regionOnly ? "<th>区域</th>" : "<th>部门</th><th>区域</th>";
+  const body = rows.map((row, index) => `<tr><td>${index + 1}</td><td>${esc(row.name)}</td>
+    ${regionOnly ? "" : `<td>${esc(row.region)}</td>`}<td>${row.total}</td>
+    <td>${row.positive_rate == null ? "—" : row.positive_rate + "%"}</td><td>${row.negative}</td>
+    <td>${row.rectification_rate == null ? "—" : row.rectification_rate + "%"}</td></tr>`).join("");
+  return `<article class="panel section-space"><div class="panel-head"><h2>${title}</h2>
+    <p>按评价数量排序</p></div><div class="table-wrap"><table><thead><tr><th>排名</th>${header}
+    <th>评价数</th><th>好评率</th><th>差评数</th><th>有效差评整改率</th></tr></thead>
+    <tbody>${body}</tbody></table></div></article>`;
+}
+
+function scenarioReport(report) {
+  const rows = report.scenario_summaries.map((g) => `<tr><td>${g.instrument === "course5" ? "课程五题" : "标准十题"}</td>
+    <td>${esc(g.group)}</td><td>${g.n}</td><td>${g.usability}</td><td>${g.workload}</td></tr>`).join("");
+  const accuracy = report.review_accuracy;
+  return `<article class="panel section-space"><div class="panel-head"><h2>实验场景对比</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>问卷版本</th><th>场景</th><th>样本数</th><th>可用性均值</th><th>Raw TLX 均值</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5">暂无匹配的场景问卷</td></tr>'}</tbody></table></div></article>
+    <article class="panel section-space"><div class="panel-head"><h2>甄别准确率</h2></div><div class="panel-body">
+    ${accuracy.reviewed ? `与独立复核一致 ${accuracy.correct} / ${accuracy.reviewed} 次（${accuracy.rate}%）。` : "暂无独立复核样本。"}
+    每次甄别与另一名监督人员记录的参考结论对照，重复保存同一次复核只计一次。</div></article>`;
+}
+
 export async function rankingsView(token, query = "") {
   const s = await api("/public/stats" + query);
   if (token !== appState.generation) return;
   $("#main").innerHTML =
     heading("好差评公开榜单", "评价与整改公开可见，统计口径清晰可查。") +
-    `<section class="panel" style="margin-bottom:22px"><div class="toolbar"><label>区域 <select id="region-filter"><option value="">全部区域</option>${appState.meta.departments.map((d) => `<option ${new URLSearchParams(query).get("region") === d.region ? "selected" : ""}>${esc(d.region)}</option>`).join("")}</select></label><label>开始 <input id="start-filter" type="date" value="${esc(new URLSearchParams(query).get("start") || "")}"></label><label>结束 <input id="end-filter" type="date" value="${esc(new URLSearchParams(query).get("end") || "")}"></label><button class="btn primary small" data-action="filter-rank">应用筛选</button><button class="btn ghost small" data-page="rankings">重置</button></div></section><section class="metrics">${metric("评价总量", s.total, "条", "当前筛选范围", "comment")}${metric("收到差评", s.negative, "条", "原始差评均保留", "ticket")}${metric("有效差评整改率", s.rectification_rate, "%", "无有效差评时显示 —", "check")}${metric("五级评价平均分", s.average_score, "/ 10", "课程分值：10 / 8 / 6 / 3 / 0", "chart")}</section><div class="notice">好评率 = 满意及非常满意 / 全部评价；整改率 = 已确认办结的有效差评 / 已核实有效差评。解释归档的无效差评不计作整改完成。当前包含 ${s.simulated} 条模拟评价。</div><section class="grid-equal"><article class="panel"><div class="panel-head"><h2>部门评价数量</h2></div><div class="panel-body"><div id="ranking-chart" class="chart"></div></div></article><article class="panel"><div class="panel-head"><h2>满意度分布</h2></div><div class="panel-body"><div id="rating-chart" class="chart"></div></div></article></section><article class="panel"><div class="panel-head"><div><h2>区域与部门排行</h2><p>按评价数量排序，不将小样本高分直接视为服务优劣结论</p></div></div><div class="table-wrap"><table><thead><tr><th>部门</th><th>区域</th><th>评价数</th><th>好评率</th><th>差评数</th><th>有效差评整改率</th></tr></thead><tbody>${s.departments.map((d, i) => `<tr><td><span class="numbered">${String(i + 1).padStart(2, "0")}</span><strong>${esc(d.name)}</strong></td><td>${esc(d.region)}</td><td>${d.total}</td><td>${fmt(d.positive_rate)}${d.positive_rate === null ? "" : "%"}</td><td>${d.negative}</td><td>${fmt(d.rectification_rate)}${d.rectification_rate === null ? "" : "%"}</td></tr>`).join("")}</tbody></table></div></article><article class="panel section-space"><div class="panel-head"><h2>最近评价</h2><span class="muted">对外展示不包含评价人身份信息</span></div>${s.recent.map((r) => `<div class="list-item"><h3>${esc(r.title)} <span class="stars">${"★".repeat(r.rating)}</span></h3><p>${esc(r.comment || "未补充文字")}</p><small>${esc(r.department)} · ${channel[r.channel]} · ${date(r.created_at)}</small></div>`).join("") || empty("暂无评价", "调整日期或区域后再试。")}</article>`;
+    `<section class="panel" style="margin-bottom:22px"><div class="toolbar"><label>区域 <select id="region-filter"><option value="">全部区域</option>${[...new Set(appState.meta.departments.map((d) => d.region))].map((region) => `<option ${new URLSearchParams(query).get("region") === region ? "selected" : ""}>${esc(region)}</option>`).join("")}</select></label><label>开始 <input id="start-filter" type="date" value="${esc(new URLSearchParams(query).get("start") || "")}"></label><label>结束 <input id="end-filter" type="date" value="${esc(new URLSearchParams(query).get("end") || "")}"></label><button class="btn primary small" data-action="filter-rank">应用筛选</button><button class="btn ghost small" data-page="rankings">重置</button></div></section><section class="metrics">${metric("评价总量", s.total, "条", "当前筛选范围", "comment")}${metric("收到差评", s.negative, "条", "原始差评均保留", "ticket")}${metric("有效差评整改率", s.rectification_rate, "%", "无有效差评时显示 —", "check")}${metric("五级评价平均分", s.average_score, "/ 10", "课程分值：10 / 8 / 6 / 3 / 0", "chart")}</section><div class="notice">好评率 = 满意及非常满意 / 全部评价；整改率 = 已确认办结的有效差评 / 已核实有效差评。解释归档的无效差评不计作整改完成。当前包含 ${s.simulated} 条模拟评价。</div><section class="grid-equal"><article class="panel"><div class="panel-head"><h2>部门评价数量</h2></div><div class="panel-body"><div id="ranking-chart" class="chart"></div></div></article><article class="panel"><div class="panel-head"><h2>满意度分布</h2></div><div class="panel-body"><div id="rating-chart" class="chart"></div></div></article></section>${rankingTable("区域排行", s.regions, true)}${rankingTable("部门排行", s.departments)}<article class="panel section-space"><div class="panel-head"><h2>最近评价</h2><span class="muted">对外展示不包含评价人身份信息</span></div>${s.recent.map((r) => `<div class="list-item"><h3>${esc(r.title)} <span class="stars">${"★".repeat(r.rating)}</span></h3><p>${esc(r.comment || "未补充文字")}</p><small>${esc(r.department)} · ${channel[r.channel]} · ${date(r.created_at)}</small></div>`).join("") || empty("暂无评价", "调整日期或区域后再试。")}</article>`;
   draw("ranking-chart", {
     tooltip: { trigger: "axis" },
     grid: { left: 145, right: 25, top: 10, bottom: 25 },
@@ -101,9 +125,9 @@ export async function analyticsView(token) {
     heading(
       "交互体验评估",
       "量化可用性与任务负荷，为界面改进提供线索。",
-      '<a class="btn" href="/api/export/surveys">导出问卷数据</a>',
+      '<a class="btn" href="/api/export/survey-summary">导出分组报告</a> <a class="btn" href="/api/export/surveys">导出问卷明细</a>',
     ) +
-    `<div class="notice warning">${a.total} 份问卷中，${a.simulated} 份关联模拟办件。预置问卷是教学模拟数据，不能解释为真实群众调查或因果结论。课程五题版不套用标准 SUS 的行业分级。</div><section class="grid-equal"><article class="panel"><div class="panel-head"><div><h2>可用性与任务负荷</h2><p>同一版本内对比各满意度组</p></div></div><div class="panel-body"><div id="survey-chart" class="chart"></div></div></article><article class="panel"><div class="panel-head"><div><h2>NASA-TLX 六维度</h2><p>分值越高表示负荷越大，表现项已统一方向</p></div></div><div class="panel-body"><div id="tlx-chart" class="chart"></div></div></article></section><section class="panel"><div class="panel-head"><h2>分组统计</h2><span class="badge">Raw TLX · 六项均值</span></div><div class="table-wrap"><table><thead><tr><th>问卷版本</th><th>评价组</th><th>样本数</th><th>可用性均值</th><th>任务负荷均值</th></tr></thead><tbody>${a.summaries.map((s) => `<tr><td>${s.instrument === "course5" ? "课程改编五题" : "标准 SUS 十题"}</td><td>${s.group}</td><td>${s.n}</td><td>${s.usability}</td><td>${s.workload}</td></tr>`).join("")}</tbody></table></div></section><section class="panel section-space"><div class="panel-head"><h2>如何理解这些分数</h2></div><div class="panel-body"><p class="muted">课程五题均为正向陈述，计分为（五题原始总和 − 5）× 5。标准 SUS 十题按奇数题减 1、偶数题用 5 减去原始值，合计乘 2.5。Raw TLX 为六个 0–100 分量表的算术平均。</p><p class="muted">好评组为 4–5 星，差评组为 1–2 星，3 星单独报告。分析应结合任务是否完成、错误和访谈内容；不能用服务满意度代替网站可用性。</p></div></section>`;
+    `<div class="notice warning">${a.total} 份问卷中，${a.simulated} 份关联模拟办件。预置问卷是教学模拟数据，不能解释为真实群众调查或因果结论。课程五题版不套用标准 SUS 的行业分级。</div><section class="grid-equal"><article class="panel"><div class="panel-head"><div><h2>可用性与任务负荷</h2><p>同一版本内对比各满意度组</p></div></div><div class="panel-body"><div id="survey-chart" class="chart"></div></div></article><article class="panel"><div class="panel-head"><div><h2>NASA-TLX 六维度</h2><p>分值越高表示负荷越大，表现项已统一方向</p></div></div><div class="panel-body"><div id="tlx-chart" class="chart"></div></div></article></section><section class="panel"><div class="panel-head"><h2>分组统计</h2><span class="badge">Raw TLX · 六项均值</span></div><div class="table-wrap"><table><thead><tr><th>问卷版本</th><th>评价组</th><th>样本数</th><th>可用性均值</th><th>任务负荷均值</th></tr></thead><tbody>${a.summaries.map((s) => `<tr><td>${s.instrument === "course5" ? "课程改编五题" : "标准 SUS 十题"}</td><td>${s.group}</td><td>${s.n}</td><td>${s.usability}</td><td>${s.workload}</td></tr>`).join("")}</tbody></table></div></section>${scenarioReport(a)}<section class="panel section-space"><div class="panel-head"><h2>如何理解这些分数</h2></div><div class="panel-body"><p class="muted">课程五题均为正向陈述，计分为（五题原始总和 − 5）× 5。标准 SUS 十题按奇数题减 1、偶数题用 5 减去原始值，合计乘 2.5。Raw TLX 为六个 0–100 分量表的算术平均。</p><p class="muted">好评组为 4–5 星，差评组为 1–2 星，3 星单独报告。分析应结合任务是否完成、错误和访谈内容；不能用服务满意度代替网站可用性。</p></div></section>`;
   const x = a.summaries.filter((s) => s.instrument === "course5");
   draw("survey-chart", {
     tooltip: { trigger: "axis" },

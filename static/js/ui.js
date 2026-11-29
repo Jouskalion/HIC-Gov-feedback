@@ -118,10 +118,11 @@ export function modal(title, subtitle, content, narrow = false) {
   d.className = narrow ? "narrow" : "";
   d.innerHTML = `<div class="dialog-head"><div><h2 id="dialog-title">${title}</h2><p class="dialog-subtitle">${subtitle}</p></div><button class="close" data-action="close" aria-label="关闭">×</button></div>${content}`;
   if (!d.open) d.showModal();
+  d.scrollTop = 0;
 }
 
-export function errorInDialog(err) {
-  const el = $("#dialog .inline-error");
+export function errorInDialog(err, form) {
+  const el = form?.querySelector(".inline-error") || $("#dialog .inline-error");
   if (el) {
     el.textContent = err.message;
     el.scrollIntoView({ block: "nearest" });

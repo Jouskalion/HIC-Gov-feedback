@@ -2,6 +2,8 @@ import { $, channel, empty, esc, heading, icon, modal } from './ui.js';
 import { appState } from './state.js';
 import { api } from './api.js';
 
+import { invitationLinks } from "./invitations.js";
+
 export async function casesView(token) {
   const { items } = await api("/cases");
   if (token !== appState.generation) return;
@@ -39,7 +41,7 @@ export function newCaseDialog() {
   modal(
     "创建模拟办件",
     "创建新的教学案例，原有记录会保留。",
-    `<form id="case-form"><label class="field">实验场景<select name="scenario"><option value="A">A · 线上办理顺畅</option><option value="B">B · 材料告知不清</option><option value="C">C · 材料不全引发争议</option></select></label><label class="field">办理部门<select name="department_id">${appState.meta.departments.map((d) => `<option value="${d.id}">${esc(d.region + " · " + d.name)}</option>`).join("")}</select></label><label class="field">办理渠道<select name="channel">${Object.entries(
+    `<form id="case-form"><label class="field">实验场景<select name="scenario"><option value="A">A · 线上办理顺畅</option><option value="B">B · 材料告知不清</option><option value="C">C · 材料不全引发争议</option></select></label><label class="field">办理部门<select name="department_id">${appState.meta.departments.filter((d) => appState.user.role !== "window" || d.id === appState.user.department_id).map((d) => `<option value="${d.id}">${esc(d.region + " · " + d.name)}</option>`).join("")}</select></label><label class="field">办理渠道<select name="channel">${Object.entries(
       channel,
     )
       .map(([k, v]) => `<option value="${k}">${v}</option>`)
@@ -52,16 +54,15 @@ export function newCaseDialog() {
 
 export async function inviteDialog(cid) {
   const d = await api("/messages", "POST", { case_id: Number(cid) });
-  const url =
-    location.origin + "/?invite=" + encodeURIComponent(d.token) + "#cases";
+  const { sms, onsite } = invitationLinks(location.origin, d.token);
   modal(
     "补评链接与现场扫码",
     "教学模拟消息已保存到对应群众账号的收件箱。",
-    `<div class="notice">手机需与本机连接同一局域网。请用本机局域网地址打开网站后生成二维码；localhost 地址不能在其他设备访问。</div><div style="text-align:center"><div id="qrcode" class="qr-box"></div></div><label class="field">补评链接<input id="invite-url" value="${esc(url)}" readonly></label><p class="muted">链接有效期 7 天，打开后需登录对应办件的群众账号。二维码不发送真实短信。</p><div class="dialog-footer"><button class="btn" data-action="copy-invite">复制链接</button><button class="btn primary" data-action="close">完成</button></div>`,
+    `<div class="notice">手机需与本机连接同一局域网。请用本机局域网地址打开网站后生成二维码；localhost 地址不能在其他设备访问。</div><div style="text-align:center"><div id="qrcode" class="qr-box"></div></div><p><a id="onsite-url" href="${esc(onsite)}">打开现场扫码入口</a></p><label class="field">短信补评链接<input id="invite-url" value="${esc(sms)}" readonly></label><p class="muted">链接有效期 7 天，打开后需登录对应办件的群众账号。二维码不发送真实短信。</p><div class="dialog-footer"><button class="btn" data-action="copy-invite">复制链接</button><button class="btn primary" data-action="close">完成</button></div>`,
   );
   if (window.QRCode)
     new QRCode($("#qrcode"), {
-      text: url,
+      text: onsite,
       width: 185,
       height: 185,
       correctLevel: QRCode.CorrectLevel.M,
