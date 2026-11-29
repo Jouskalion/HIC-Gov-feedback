@@ -1,4 +1,4 @@
-import { $, badge, channel, courseQuestions, date, dimensions, empty, esc, heading, icon, isManager, levels, modal, susQuestions, targets, toast } from './ui.js';
+import { $, badge, channel, courseQuestions, date, dimensions, empty, esc, heading, isManager, levels, modal, susQuestions, targets, toast } from './ui.js';
 import { appState } from './state.js';
 import { api } from './api.js';
 
@@ -126,22 +126,35 @@ export function updateEvaluationReasons() {
 }
 
 export function evaluationReceipt(result, data) {
-  modal(
-    "评价已提交",
-    "您的服务评价已经完成。",
-    `<section class="receipt"><div class="receipt-icon">${icon("check")}</div><h3>谢谢，您的反馈已保存</h3><p>评价编号 <strong>PJ-${String(result.evaluation_id).padStart(5, "0")}</strong></p><p>${targets[data.target]} · ${levels[Number(data.rating) - 1]} · ${channel[data.channel]}</p></section>
-  <div class="next-step"><span class="eyebrow">接下来</span><h3>${result.ticket_id ? "已创建处理工单 GD-" + String(result.ticket_id).padStart(5, "0") : "可随时查看本次评价"}</h3><p>${result.ticket_id ? "工作人员将受理、核实并反馈处理结果。反馈送达后，由您确认是否接受。" : "本次评价未触发差评工单。您的评价记录已保存，可返回查看。"}</p></div>
-  <div class="optional-survey"><div><b>愿意再分享网站使用感受吗？</b><p>体验问卷为自愿填写，稍后填写或不填写都不影响评价和处理。</p></div><button class="btn small" data-action="survey" data-id="${result.evaluation_id}">自愿填写问卷</button></div>
-  <div class="dialog-footer"><button class="btn" data-page="overview">返回工作台</button>${result.ticket_id ? `<button class="btn primary" data-action="ticket" data-id="${result.ticket_id}">查看处理进度</button>` : '<button class="btn primary" data-page="evaluations">查看评价记录</button>'}</div>`,
-  );
+  const number = String(result.evaluation_id).padStart(5, "0");
+  const ticket = result.ticket_id
+    ? '<button type="button" class="btn small" data-action="ticket" data-id="' + result.ticket_id + '">查看处理工单 GD-' + String(result.ticket_id).padStart(5, "0") + '</button>'
+    : "";
+  const receipt = `<section class="notice survey-receipt"><strong>评价已保存 · PJ-${number}</strong>
+    <p>${targets[data.target]} · ${levels[Number(data.rating) - 1]} · ${channel[data.channel]}</p>${ticket}</section>`;
+  surveyDialog(result.evaluation_id, "course5", receipt);
 }
 
-export function surveyDialog(eid, instrument = "course5") {
-  appState.surveyStart = performance.now();
+export function surveyDialog(eid, instrument = "course5", receipt = "") {
+  const previous = document.querySelector("#dialog[open] #survey-form");
+  const sameSurvey = previous?.dataset.id === String(eid);
+  const started = sameSurvey ? previous.dataset.started : performance.now();
+  if (sameSurvey) receipt = previous.querySelector(".survey-receipt")?.outerHTML || "";
   const qs = instrument === "sus10" ? susQuestions : courseQuestions;
   modal(
     "您的使用感受很重要",
     "评价已保存。问卷可稍后填写，不影响差评处理。",
-    `<form id="survey-form" data-id="${eid}"><label class="field">问卷版本<select name="instrument" id="survey-version" data-id="${eid}"><option value="course5" ${instrument === "course5" ? "selected" : ""}>课程改编五题版</option><option value="sus10" ${instrument === "sus10" ? "selected" : ""}>标准 SUS 十题版</option></select></label><div class="notice">${instrument === "course5" ? "本问卷为课程改编版，使用原量表正向概念，不等同于标准 SUS，不使用行业基准分级。" : "标准 SUS：注意正反向陈述，按自己的真实体验选择。"}</div><h3>系统可用性</h3>${qs.map((q, i) => `<div class="likert"><p>${i + 1}. ${q}</p><div class="likert-options">${["非常不同意", "不同意", "中立", "同意", "非常同意"].map((t, n) => `<label><input type="radio" name="q${i}" value="${n + 1}" required>${t}</label>`).join("")}</div></div>`).join("")}<h3 style="margin-top:24px">NASA-TLX 任务负荷</h3><p class="muted">对刚刚完成的操作任务评分，不评价整个政务办理过程。0 为最低负荷，100 为最高负荷。</p>${dimensions.map((t, i) => `<div class="tlx-row"><label for="tlx${i}">${t}<output id="out${i}">未评分</output></label><input id="tlx${i}" name="t${i}" type="range" min="0" max="100" step="5" value="50" data-tlx="${i}"><small><span>${i === 3 ? "完美完成" : "非常低"}</span><span>${i === 3 ? "完全失败" : "非常高"}</span></small><label class="check"><input type="checkbox" name="confirmed${i}" required>已确认本项评分</label></div>`).join("")}<p class="inline-error" role="alert"></p><div class="dialog-footer"><button type="button" class="btn" data-action="close">稍后填写</button><button class="btn primary" type="submit">提交问卷</button></div></form>`,
+    `<form id="survey-form" data-id="${eid}" data-started="${started}">${receipt}<label class="field">问卷版本<select name="instrument" id="survey-version" data-id="${eid}"><option value="course5" ${instrument === "course5" ? "selected" : ""}>课程改编五题版</option><option value="sus10" ${instrument === "sus10" ? "selected" : ""}>标准 SUS 十题版</option></select></label><div class="notice">${instrument === "course5" ? "本问卷为课程改编版，使用原量表正向概念，不等同于标准 SUS，不使用行业基准分级。" : "标准 SUS：注意正反向陈述，按自己的真实体验选择。"}</div><h3>系统可用性</h3>${qs.map((q, i) => `<div class="likert"><p>${i + 1}. ${q}</p><div class="likert-options">${["非常不同意", "不同意", "中立", "同意", "非常同意"].map((t, n) => `<label><input type="radio" name="q${i}" value="${n + 1}" required>${t}</label>`).join("")}</div></div>`).join("")}<h3 style="margin-top:24px">NASA-TLX 任务负荷</h3><p class="muted">对刚刚完成的操作任务评分，不评价整个政务办理过程。0 为最低负荷，100 为最高负荷。</p>${dimensions.map((t, i) => `<div class="tlx-row"><label for="tlx${i}">${t}<output id="out${i}">50 / 100</output></label><input id="tlx${i}" name="t${i}" type="range" min="0" max="100" step="5" value="50" data-tlx="${i}"><small><span>${i === 3 ? "完美完成" : "非常低"}</span><span>${i === 3 ? "完全失败" : "非常高"}</span></small><label class="check"><input type="checkbox" name="confirmed${i}" required>已确认本项评分</label></div>`).join("")}<p class="inline-error" role="alert"></p><div class="dialog-footer"><button type="button" class="btn" data-action="close">稍后填写</button><button class="btn primary" type="submit">提交问卷</button></div></form>`,
   );
+}
+
+export function surveyPayload(formData, id, started, finished) {
+  const instrument = formData.get("instrument");
+  const n = instrument === "course5" ? 5 : 10;
+  return {
+    evaluation_id: Number(id), instrument,
+    answers: Array.from({length: n}, (_, i) => Number(formData.get("q" + i))),
+    tlx: Array.from({length: 6}, (_, i) => Number(formData.get("t" + i))),
+    task_seconds: Math.min(86400, Math.max(0, (finished - Number(started)) / 1000)),
+  };
 }

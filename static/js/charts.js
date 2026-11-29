@@ -8,7 +8,7 @@ export function draw(id, option) {
     el.innerHTML = empty("图表暂不可用", "数据仍可通过下方表格查看");
     return;
   }
-  const c = echarts.init(el);
+  const c = window.echarts.init(el);
   c.setOption({
     animation: false,
     textStyle: { fontFamily: "Microsoft YaHei, sans-serif" },
@@ -44,10 +44,10 @@ export function lineChart(id, trend) {
         data: trend.map((x) => x.count),
         lineStyle: { width: 2.5 },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [
             { offset: 0, color: "#dce8ff" },
             { offset: 1, color: "#fff" },
-          ]),
+          ] },
         },
       },
     ],

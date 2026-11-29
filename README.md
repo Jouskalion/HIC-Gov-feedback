@@ -33,12 +33,12 @@ Docker 可选：`docker compose up --build`。数据库持久化在独立的 `fe
 
 1. 群众登录，在“我的办件”创建场景 A、B 或 C 的模拟办件。
 2. 选择办件服务、办事指南或大厅窗口，提交五级评价。每个办件的每个对象只能评价一次。
-3. 1–2 星自动生成待受理工单。评价后可填写五题课程改编问卷或标准 SUS 十题问卷，以及 NASA-TLX 六维度评分；也可稍后填写。
+3. 1–2 星自动生成待受理工单。提交后，评价回执会自动打开自愿填写的五题课程问卷和六维 NASA-TLX。也可切换为标准十题 SUS，或选择稍后填写。
 4. 管理员派发给责任部门的整改专员。
 5. 专员核实。有效差评进入整改；无效差评填写依据后向群众解释。不能单凭“材料不全”自动驳回。
 6. 有效差评先保存整改方案，再提交处理反馈。
 7. 群众接受结果后办结；不接受可退回整改或重新核实。
-8. 在公开榜单查看变化；管理或监督角色在“交互评估”查看分组统计并导出 CSV。
+8. 监督专员可针对一次核实结论填写独立复核意见。在公开榜单查看部门和区域的变化。管理和监督角色可在“交互评估”查看复核一致率，导出问卷明细和分组汇总 CSV。
 
 短信不接入真实运营商。生成邀请后，信息进入本地模拟收件箱；链接及二维码可实际打开，绑定本人账号，7 天有效。
 
@@ -64,10 +64,14 @@ server/config.py       项目路径与角色常量
 server/lifecycle.py    请求认证、错误处理、响应头与连接清理
 server/security.py     接口授权与请求体校验
 server/routes/         账号、办件、评价、工单、消息和报表接口
-server/ticket_service.py 工单访问与查询辅助
-server/report_service.py 报表筛选与查询辅助
-services.py            评价资格、状态机、问卷计分
-db.py                  连接管理与确定性模拟数据
+server/access.py       按角色、归属和责任部门确定可见范围
+server/evaluation_service.py 评价资格与差评建单
+server/ticket_service.py 工单流转、阶段耗时和独立复核
+server/survey_service.py 问卷校验、计分与保存
+server/report_service.py 区域与部门榜单、整改率和问卷汇总
+services.py            保留原有业务函数的导入入口
+db.py                  SQLite 连接与数据库初始化
+server/seed.py         生成教学样本
 schema.sql             表、约束、索引
 static/app.js          前端启动与全局事件入口
 static/js/             账号、导航、工作台、办件、评价、工单、报表与图表模块
@@ -75,11 +79,11 @@ static/js/state.js     显式共享的页面状态（appState）
 static/js/api.js       HTTP 请求与会话令牌处理
 static/js/ui.js        通用界面组件与显示常量
 static/                HTML、样式与离线资源
-docs/                  实验报告、图表、可编辑 PlantUML 与报告生成源码
-tests/test_workflow.py  临时数据库中的回归检查
+tests/                 业务与接口测试、HTTP 并发测试和浏览器验收
+TESTING.md             测试实测结果和复现命令
 ```
 
-后端由 `app.py` 注册各模块；路由调用业务辅助模块，复用 `services.py` 和 `db.py`，业务模块不反向导入应用入口。前端使用原生 ES 模块，页面通过显式导入共享状态、请求和界面组件；`static/app.js` 负责启动与事件分发。保持原有启动方式、接口和数据库结构，无需前端构建步骤，请通过本地 HTTP 服务访问页面。
+`app.py` 组装后端，路由负责身份校验、事务和 HTTP 响应。评价、工单、问卷和报表分别由对应业务模块处理，可以单独测试。启动时会为已有数据库补建独立复核表。前端使用原生 ES 模块，通过本地 HTTP 服务加载，`static/app.js` 负责启动与事件分发。
 
 ## 关键接口
 
@@ -93,20 +97,21 @@ tests/test_workflow.py  临时数据库中的回归检查
 | GET/POST /api/evaluations | 记录、提交评价 | 写入仅群众本人 |
 | GET /api/tickets, /api/tickets/{id} | 工单和事件时间线 | 群众本人、部门工作人员或管理监督 |
 | POST /api/tickets/{id}/actions | 派单、核实、方案、反馈、接受、退回、催办 | 根据动作检查角色与状态 |
+| POST /api/tickets/{id}/review | 对指定核实事件提交独立结论和理由 | 监督专员 |
 | POST /api/surveys | 问卷计分与保存 | 对应评价的群众本人 |
 | GET/POST /api/messages | 模拟邀请 | 归属与部门校验 |
 | GET /api/invite/{token} | 校验补评邀请 | 本人、有效期内 |
 | GET /api/public/stats | 区域、时间、对象筛选的榜单 | 公开，返回字段不含用户身份 |
 | GET /api/analytics | 同版本内分组统计 | 管理、监督 |
-| GET /api/export/{kind} | surveys / tickets / evaluations CSV | 管理、监督 |
+| GET /api/export/{kind} | surveys、survey-summary、tickets、evaluations CSV | 管理、监督 |
 
 工单动作提交 `action`、`version`、`detail`，派单还需要 `assignee_id`。过期版本返回 409；权限不符返回 403；格式或业务条件不符返回 400。评价与工单创建、状态更新与事件写入都在同一事务中。
 
 ## 开发验证
 
-运行 `python -m unittest discover -s tests -v`。可选安装 coverage 后运行 `coverage run --source=app,db,services -m unittest discover -s tests` 与 `coverage report`。检查使用临时数据库，不会写入实际实验数据库。包含 100 个并发测试客户端的唯一评价提交与持久化核对；这不是公网生产容量承诺。
+在项目根目录运行 `python -m unittest discover -s tests -v`。前端检查可用 Node.js 22.12 或更新版本运行 `node --test tests/test_frontend.mjs`。真实 HTTP 并发和浏览器验收会各自启动 Waitress，使用独立的临时数据库。覆盖率、首屏计时口径及复现步骤见 [测试报告](TESTING.md)。
 
-本仓库仅包含网站源码、自动化检查代码与运行说明。课程报告、原型截图和建模材料保留在本地，不随仓库发布。
+仓库中提供网站源码、自动化检查、工程测试记录和运行说明。课程报告、原型截图和建模材料单独保管。
 
 ## 边界
 
@@ -118,7 +123,7 @@ tests/test_workflow.py  临时数据库中的回归检查
 
 - 登录首页按角色呈现待办。群众可直达待评价、待确认和处理中的反馈；工作人员可直达核实、整改与 24 小时内到期筛选。公共统计仍在“服务总览”。
 - 评价对象带说明，渠道从办件或邀请自动带入；原因标签随对象和满意度更新，切换时保留补充文字。相同办件同一对象仍只允许评价一次。
-- 评价提交先显示编号、工单入口与下一步。“自愿填写问卷”为独立操作，关闭回执不会丢失服务评价。
+- 评价成功后，回执显示评价编号、关联工单和自愿问卷。关闭回执后，已提交的评价仍可在“我的评价”查看。
 - 工单详情突出当前责任人、更新时间、下一步和是否需要本人操作；说明解释与有效差评整改采用不同阶段名称。
 
 升级无需重建数据库；停止旧进程后拉取源码，再按原启动方式运行即可。

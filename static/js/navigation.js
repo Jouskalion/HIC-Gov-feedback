@@ -4,8 +4,10 @@ import { analyticsView, overview, rankingsView } from './reports.js';
 import { casesView } from './cases.js';
 import { evaluationDialog, evaluationsView } from './evaluations.js';
 import { ticketsView } from './tickets.js';
-import { guideView, messagesView } from './account.js';
+import { guideView, loginDialog, messagesView } from './account.js';
 import { api } from './api.js';
+
+import { invitationChannel } from "./invitations.js";
 
 export function nav() {
   const items = [
@@ -70,11 +72,13 @@ export async function render(next = appState.page) {
 }
 
 export async function handleInvite() {
-  const token = new URLSearchParams(location.search).get("invite");
+  const params = new URLSearchParams(location.search);
+  const token = params.get("invite");
+  if (token && !appState.user) { loginDialog(); return; }
   if (token && appState.user?.role === "citizen") {
     try {
       const d = await api("/invite/" + encodeURIComponent(token));
-      await evaluationDialog(d.case_id, "sms");
+      await evaluationDialog(d.case_id, invitationChannel(params));
       history.replaceState(null, "", location.pathname + location.hash);
     } catch (e) {
       toast(e.message);

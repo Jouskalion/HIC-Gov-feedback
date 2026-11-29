@@ -1,7 +1,7 @@
 import { $, date, empty, esc, heading, isManager, metric, modal, statuses, targets } from './ui.js';
 import { appState } from './state.js';
 import { api } from './api.js';
-import { ticketActionTitle, ticketProgress, ticketStage } from './dashboard.js';
+import { canWork, ticketActionTitle, ticketProgress, ticketStage } from "./ticket-presentation.js";
 
 export async function ticketsView(token) {
   const { items } = await api("/tickets");
@@ -50,12 +50,10 @@ export function ticketTable() {
 }
 
 export async function ticketDialog(tid) {
-  const { ticket: t, events } = await api("/tickets/" + tid);
+  const { ticket: t, events, stages, can_review, review, decision_event_id } = await api("/tickets/" + tid);
   appState.cache.ticket = t;
   const manager = isManager(),
-    staff =
-      manager ||
-      (appState.user.role === "rectifier" && appState.user.department_id === t.department_id);
+    staff = canWork(t);
   let actions = "";
   if (manager && t.status === "pending")
     actions = `<label class="field">整改专员<select name="assignee_id">${appState.meta.staff
@@ -80,6 +78,17 @@ export async function ticketDialog(tid) {
   if (manager && t.status !== "closed")
     actions +=
       ' <button class="btn ghost" name="action" value="remind">发起催办</button>';
+  const timing = stages.map((stage) => {
+    const value = stage.snapshot ? "预置快照，用时未知" : stage.status === "closed" ? "已结束"
+      : stage.seconds < 60 ? `${stage.seconds} 秒` : `${Math.floor(stage.seconds / 60)} 分 ${stage.seconds % 60} 秒`;
+    return `<li>${statuses[stage.status]?.[0] || esc(stage.status)} · ${value}</li>`;
+  }).join("");
+  const reference = can_review ? `<form id="review-form" data-id="${t.id}" data-event="${decision_event_id}">
+    <h3>监督独立复核</h3><label class="field">参考结论<select name="disposition" required>
+    <option value="">请选择</option><option value="valid" ${review?.disposition === "valid" ? "selected" : ""}>有效差评</option>
+    <option value="invalid" ${review?.disposition === "invalid" ? "selected" : ""}>无效差评</option></select></label>
+    <label class="field">复核依据<textarea name="reason" minlength="6" maxlength="2000" required>${esc(review?.reason || "")}</textarea></label>
+    <p class="inline-error" role="alert"></p><button class="btn" type="submit">保存独立复核</button></form>` : "";
   modal(
     "工单 GD-" + String(t.id).padStart(5, "0"),
     esc(t.title),
@@ -96,6 +105,6 @@ export async function ticketDialog(tid) {
             `<div class="list-item" style="padding:12px 0"><b style="font-size:12px">${title}</b><p>${esc(v)}</p></div>`,
         )
         .join("") || '<p class="muted">暂未形成核实结论</p>'
-    }</div></div>${actions ? `<form id="ticket-form" data-id="${t.id}" data-version="${t.version}"><label class="field">本次处理说明<textarea name="detail" maxlength="2000" placeholder="填写核实依据、整改方案、反馈结果或退回原因。请勿仅凭‘材料不全’认定差评无效。"></textarea></label><p class="inline-error" role="alert"></p><div class="dialog-footer" style="flex-wrap:wrap">${actions}</div></form>` : '<div class="dialog-footer"><button class="btn" data-action="close">关闭</button></div>'}`,
+    }</div></div><details><summary>各环节用时</summary><ol>${timing}</ol></details>${reference}${actions ? `<form id="ticket-form" data-id="${t.id}" data-version="${t.version}"><label class="field">本次处理说明<textarea name="detail" maxlength="2000" placeholder="填写核实依据、整改方案、反馈结果或退回原因。请勿仅凭‘材料不全’认定差评无效。"></textarea></label><p class="inline-error" role="alert"></p><div class="dialog-footer" style="flex-wrap:wrap">${actions}</div></form>` : '<div class="dialog-footer"><button class="btn" data-action="close">关闭</button></div>'}`,
   );
 }

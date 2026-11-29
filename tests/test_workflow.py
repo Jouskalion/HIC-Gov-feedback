@@ -1,53 +1,14 @@
-"""Executable checks, using temporary databases rather than the user's records."""
+"""Regression coverage for the original teaching workflows."""
 import concurrent.futures
-from contextlib import closing
-import json
-from pathlib import Path
 import sqlite3
-import sys
-import tempfile
 import unittest
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from app import create_app
-from services import survey_scores, RuleError
+from contextlib import closing
 
-class WorkflowTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.root=tempfile.TemporaryDirectory()
-        cls.template=Path(cls.root.name)/'template.db'
-        create_app({'DATABASE':str(cls.template),'TESTING':True})
+from services import RuleError, survey_scores
+from support import WorkflowCase
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.root.cleanup()
 
-    def setUp(self):
-        self.path=Path(self.root.name)/(self._testMethodName+'.db')
-        with closing(sqlite3.connect(self.template)) as source, closing(sqlite3.connect(self.path)) as target:
-            source.backup(target)
-        self.app=create_app({'DATABASE':str(self.path),'TESTING':True,'SECRET_KEY':'unit-test-only'})
-        self.client=self.app.test_client()
-        self.csrf=self.client.get('/api/session').json['csrf']
-
-    def post(self,url,data,expected=200):
-        r=self.client.post('/api'+url,json=data,headers={'X-CSRF-Token':self.csrf})
-        self.assertEqual(r.status_code,expected,r.json)
-        return r.json
-
-    def login(self,name):
-        r=self.post('/login',{'username':name,'password':'Demo2026!'})
-        self.csrf=r['csrf']
-
-    def evaluation(self,rating=1):
-        self.login('citizen')
-        case=self.post('/cases',{'scenario':'B','department_id':1,'channel':'onsite'},201)['id']
-        return self.post('/evaluations',{'case_id':case,'rating':rating,'comment':'材料清单缺少说明，造成多次往返。'},201),case
-
-    def action(self,tid,action,detail='已经核对服务记录，确认材料清单遗漏。',**extra):
-        t=self.client.get('/api/tickets/'+str(tid)).json['ticket']
-        return self.post(f'/tickets/{tid}/actions',{'action':action,'version':t['version'],'detail':detail,**extra})
-
+class WorkflowTests(WorkflowCase):
     def test_valid_full_loop_with_reopen(self):
         e,cid=self.evaluation();tid=e['ticket_id']
         self.login('admin');self.action(tid,'dispatch',assignee_id=4)
@@ -143,4 +104,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result.count(201),100)
         with closing(sqlite3.connect(self.path)) as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM evaluations WHERE comment='并发评价模拟'").fetchone()[0],100)
 
-if __name__=='__main__':unittest.main(verbosity=2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
