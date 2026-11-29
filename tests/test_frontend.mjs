@@ -5,6 +5,7 @@ import { evaluationReceipt, surveyDialog, surveyPayload } from "../static/js/eva
 import { appState } from "../static/js/state.js";
 import { canWork, ticketActionTitle, ticketNext, ticketStage } from "../static/js/ticket-presentation.js";
 import { lineChart } from "../static/js/charts.js";
+import { dashboard } from "../static/js/dashboard.js";
 
 test("QR and SMS preserve the same token and record distinct channels", () => {
   const links = invitationLinks("http://localhost:5100", "sample+token");
@@ -78,4 +79,25 @@ test("missing chart library leaves a readable fallback", () => {
   globalThis.document={getElementById:()=>el};
   lineChart("trend",[{date:"2026-01-03",count:3}]);
   assert.match(el.innerHTML,/图表暂不可用/);
+});
+
+test("citizen dashboard renders an active ticket and its status badge", async (t) => {
+  const main = {};
+  const oldDocument = globalThis.document;
+  const oldUser = appState.user;
+  const oldCases = appState.cache.cases;
+  t.after(() => {
+    globalThis.document = oldDocument;
+    appState.user = oldUser;
+    appState.cache.cases = oldCases;
+  });
+  globalThis.document = {querySelector: () => main};
+  appState.user = {id: 1, name: "测试群众", role: "citizen"};
+  const ticket = {id: 12, status: "pending", user_id: 1, title: "模拟办件",
+    updated_at: "2026-11-29T12:00:00+08:00", due_at: "2026-12-04T12:00:00+08:00"};
+  t.mock.method(globalThis, "fetch", async (url) =>
+    new Response(JSON.stringify({items: url === "/api/tickets" ? [ticket] : []})));
+  await dashboard(appState.generation);
+  assert.match(main.innerHTML, /待受理/);
+  assert.match(main.innerHTML, /data-action="ticket" data-id="12"/);
 });

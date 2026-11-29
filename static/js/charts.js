@@ -8,7 +8,7 @@ export function draw(id, option) {
     el.innerHTML = empty("图表暂不可用", "数据仍可通过下方表格查看");
     return;
   }
-  const c = echarts.init(el);
+  const c = window.echarts.init(el);
   c.setOption({
     animation: false,
     textStyle: { fontFamily: "Microsoft YaHei, sans-serif" },

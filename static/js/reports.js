@@ -1,4 +1,4 @@
-import { $, channel, date, dimensions, empty, esc, fmt, heading, icon, isManager, metric } from './ui.js';
+import { $, channel, date, dimensions, empty, esc, heading, icon, isManager, metric } from './ui.js';
 import { appState } from './state.js';
 import { api } from './api.js';
 import { donut, draw, lineChart } from './charts.js';

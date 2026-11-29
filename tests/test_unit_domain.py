@@ -10,9 +10,10 @@ from server.access import visible_to
 from server.config import BASE, session_key
 from server.evaluation_service import evaluate
 from server.report_service import analytics_report, percentage, public_stats
-from server.rules import RuleError, record_id, text
+from server.rules import record_id
 from server.survey_service import save_survey, survey_scores
 from server.ticket_service import reference_review, stage_durations, transition
+from services import RuleError, text
 
 
 class RuleTests(unittest.TestCase):

@@ -60,7 +60,8 @@ export async function inviteDialog(cid) {
     "教学模拟消息已保存到对应群众账号的收件箱。",
     `<div class="notice">手机需与本机连接同一局域网。请用本机局域网地址打开网站后生成二维码；localhost 地址不能在其他设备访问。</div><div style="text-align:center"><div id="qrcode" class="qr-box"></div></div><p><a id="onsite-url" href="${esc(onsite)}">打开现场扫码入口</a></p><label class="field">短信补评链接<input id="invite-url" value="${esc(sms)}" readonly></label><p class="muted">链接有效期 7 天，打开后需登录对应办件的群众账号。二维码不发送真实短信。</p><div class="dialog-footer"><button class="btn" data-action="copy-invite">复制链接</button><button class="btn primary" data-action="close">完成</button></div>`,
   );
-  if (window.QRCode)
+  const { QRCode } = window;
+  if (QRCode)
     new QRCode($("#qrcode"), {
       text: onsite,
       width: 185,
